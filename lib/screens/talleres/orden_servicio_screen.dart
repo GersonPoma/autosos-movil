@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_stripe/flutter_stripe.dart' show StripeException;
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:auto_sos/models/talleres/orden_servicio_model.dart';
 import 'package:auto_sos/services/cuentas/storage_service.dart';
 import 'package:auto_sos/services/pagos/stripe_service.dart';
 import 'package:auto_sos/services/talleres/orden_service.dart';
+import 'package:auto_sos/services/talleres/tracking_service.dart';
 import 'package:auto_sos/widgets/talleres/orden_estado_chip.dart';
 
 class OrdenServicioScreen extends StatefulWidget {
@@ -20,6 +22,12 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
   final OrdenService _ordenService = OrdenService();
   final StorageService _storageService = StorageService();
   final StripeService _stripeService = StripeService();
+  final TrackingService _trackingService = TrackingService(StorageService());
+  StreamSubscription? _wsSub;
+  GoogleMapController? _mapController;
+  final Set<Marker> _markers = {};
+  LatLng? _posicionTaller;
+  String _estadoActual = 'En camino';
 
   OrdenServicio? _orden;
   bool _cargando = true;
@@ -31,18 +39,20 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
     super.initState();
     _cargar();
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => _cargar());
+    _conectarWS();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _wsSub?.cancel();
+    _trackingService.dispose();
     super.dispose();
   }
 
   Future<void> _cargar() async {
     final token = await _storageService.getToken();
     if (token == null) return;
-
     try {
       final orden = await _ordenService.obtenerPorIncidente(
         widget.incidenteId,
@@ -52,6 +62,7 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
         setState(() {
           _orden = orden;
           _cargando = false;
+          if (orden != null) _estadoActual = orden.estado;
         });
       }
     } catch (_) {
@@ -71,12 +82,141 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
     return tiempo;
   }
 
+  Future<void> _conectarWS() async {
+    debugPrint('[WS] Intentando conectar incidente ${widget.incidenteId}');
+    await _trackingService.conectar(widget.incidenteId);
+    debugPrint('[WS] Suscrito a eventos');
+    _wsSub = _trackingService.eventos.listen((e) {
+      debugPrint('[WS] Evento recibido: $e');
+      _manejarEvento(e);
+    });
+  }
+
+  void _manejarEvento(Map<String, dynamic> evento) {
+    final tipo = evento['evento'] as String? ?? '';
+    final data = evento['data'] as Map<String, dynamic>? ?? {};
+
+    switch (tipo) {
+      case 'ubicacion_taller':
+        final lat = (data['lat'] as num).toDouble();
+        final lon = (data['lon'] as num).toDouble();
+        _actualizarPinTaller(LatLng(lat, lon));
+
+      case 'estado_orden_cambiado':
+        final nuevoEstado = data['estado'] as String? ?? '';
+        if (mounted && nuevoEstado.isNotEmpty) {
+          setState(() => _estadoActual = nuevoEstado);
+          _mostrarSnack(_mensajeEstado(nuevoEstado));
+        }
+
+      case 'transaccion_creada':
+        _cargar();
+        _mostrarSnack('El taller generó tu orden de pago');
+
+      case 'incidente_cancelado':
+        _mostrarSnack('El incidente fue cancelado');
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) Navigator.of(context).pop();
+        });
+    }
+  }
+
+  void _actualizarPinTaller(LatLng pos) {
+    if (!mounted) return;
+    setState(() {
+      _posicionTaller = pos;
+      _markers.removeWhere((m) => m.markerId == const MarkerId('taller'));
+      _markers.add(Marker(
+        markerId: const MarkerId('taller'),
+        position: pos,
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
+        infoWindow: const InfoWindow(title: 'Taller en camino'),
+      ));
+    });
+    _mapController?.animateCamera(CameraUpdate.newLatLng(pos));
+  }
+
+  String _mensajeEstado(String estado) => switch (estado) {
+        'En camino' => 'El técnico está en camino',
+        'Diagnosticando' => 'El técnico llegó y está diagnosticando',
+        'Reparando' => 'Reparación en proceso',
+        'Finalizado' => '¡Servicio finalizado!',
+        _ => 'Estado actualizado',
+      };
+
+  void _mostrarSnack(String mensaje) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(mensaje), duration: const Duration(seconds: 4)),
+    );
+  }
+
+  Widget _construirProgresoEstado() {
+    const estados = ['En camino', 'Diagnosticando', 'Reparando', 'Finalizado'];
+    const labels = ['En camino', 'Diagnosticando', 'Reparando', 'Finalizado'];
+    final actual = estados.indexOf(_estadoActual).clamp(0, 3);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Row(
+        children: List.generate(estados.length, (i) {
+          final completado = i <= actual;
+          final esActual = i == actual;
+          return Expanded(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    if (i > 0)
+                      Expanded(
+                        child: Container(
+                          height: 2,
+                          color: i <= actual ? Colors.blue : Colors.grey[300],
+                        ),
+                      ),
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor:
+                          completado ? Colors.blue : Colors.grey[300],
+                      child: Icon(
+                        completado ? Icons.check : Icons.circle_outlined,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                    ),
+                    if (i < estados.length - 1)
+                      Expanded(
+                        child: Container(
+                          height: 2,
+                          color: i < actual ? Colors.blue : Colors.grey[300],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  labels[i],
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight:
+                        esActual ? FontWeight.bold : FontWeight.normal,
+                    color: completado ? Colors.blue.shade700 : Colors.grey,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
   Future<void> _pagar(int transaccionId) async {
     final token = await _storageService.getToken();
     if (token == null || !mounted) return;
 
     setState(() => _pagando = true);
-
     try {
       await _stripeService.procesarPago(
         transaccionId: transaccionId,
@@ -130,8 +270,8 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
       body: _cargando
           ? const Center(child: CircularProgressIndicator())
           : _orden == null
-          ? _construirSinOrden()
-          : _construirConOrden(),
+              ? _construirSinOrden()
+              : _construirConOrden(),
     );
   }
 
@@ -170,6 +310,48 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          // Mapa
+          Container(
+            height: 220,
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                GoogleMap(
+                  initialCameraPosition: const CameraPosition(
+                    target: LatLng(-17.3835, -66.1568),
+                    zoom: 13,
+                  ),
+                  markers: _markers,
+                  onMapCreated: (c) => _mapController = c,
+                  myLocationEnabled: false,
+                  zoomControlsEnabled: false,
+                ),
+                if (_posicionTaller == null)
+                  Positioned.fill(
+                    child: Container(
+                      color: Colors.black38,
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircularProgressIndicator(color: Colors.white),
+                          SizedBox(height: 10),
+                          Text(
+                            'Esperando ubicación del taller...',
+                            style: TextStyle(color: Colors.white, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Progreso de estados
+          _construirProgresoEstado(),
+
           const SizedBox(height: 16),
 
           Container(
@@ -204,7 +386,7 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
             style: TextStyle(fontSize: 14, color: Colors.grey),
           ),
           const SizedBox(height: 8),
-          OrdenEstadoChip(estado: orden.estado),
+          OrdenEstadoChip(estado: _estadoActual),
 
           const SizedBox(height: 24),
 
@@ -244,11 +426,11 @@ class _OrdenServicioScreenState extends State<OrdenServicioScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.refresh, size: 14, color: Colors.grey[400]),
+              Icon(Icons.wifi, size: 14, color: Colors.green[400]),
               const SizedBox(width: 4),
               Text(
-                'Actualizando cada 15 segundos',
-                style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                'Actualizando en tiempo real',
+                style: TextStyle(fontSize: 12, color: Colors.green[400]),
               ),
             ],
           ),

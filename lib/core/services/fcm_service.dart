@@ -140,7 +140,7 @@ class FcmService {
 
     final tipo = data['tipo'] as String?;
 
-    if (tipo == 'cotizacion') {
+    if (tipo == 'cotizacion' || data['cotizacion_id'] != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('ultima_emergencia_id', incidenteId);
 

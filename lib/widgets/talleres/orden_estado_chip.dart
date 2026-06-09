@@ -13,7 +13,7 @@ class OrdenEstadoChip extends StatelessWidget {
         return Colors.amber.shade700;
       case 'reparando':
         return Colors.orange;
-      case 'finalizando':
+      case 'finalizado':
         return Colors.green;
       default:
         return Colors.grey;
@@ -28,7 +28,7 @@ class OrdenEstadoChip extends StatelessWidget {
         return Icons.search;
       case 'reparando':
         return Icons.build;
-      case 'finalizando':
+      case 'finalizado':
         return Icons.check_circle;
       default:
         return Icons.info;
