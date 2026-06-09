@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/cuentas/storage_service.dart';
 import '../services/emergencias/incidente_service.dart';
+import '../services/emergencias/offline_queue_service.dart';
+import '../services/emergencias/sync_service.dart';
 import 'emergencias/cotizaciones_screen.dart';
 import 'emergencias/enviar_ubicacion_screen.dart';
 import 'emergencias/historial_incidentes_screen.dart';
@@ -17,11 +20,41 @@ class HomeClienteScreen extends StatefulWidget {
 class _HomeClienteScreenState extends State<HomeClienteScreen> {
   final _storageService = StorageService();
   String? _rol;
+  int _pendientesOffline = 0;
+  StreamSubscription<int>? _syncSub;
 
   @override
   void initState() {
     super.initState();
     _loadUserData();
+    _cargarPendientes();
+    _syncSub = SyncService().pendientesSincronizados.listen((enviados) {
+      _cargarPendientes();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              enviados == 1
+                  ? '1 emergencia offline enviada exitosamente.'
+                  : '$enviados emergencias offline enviadas exitosamente.',
+            ),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _cargarPendientes() async {
+    final count = await OfflineQueueService().contarPendientes();
+    if (mounted) setState(() => _pendientesOffline = count);
   }
 
   Future<void> _loadUserData() async {
@@ -207,6 +240,7 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
                     label: 'Reportar\nEmergencia',
                     color: Colors.red,
                     onTap: _irAEmergencia,
+                    badge: _pendientesOffline,
                   ),
                   _buildOptionCard(
                     icon: Icons.build_circle,
@@ -350,46 +384,71 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
     required String label,
     required Color color,
     required VoidCallback onTap,
+    int badge = 0,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: color.withValues(alpha: 0.3), width: 2),
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.1),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 48, color: color),
-                const SizedBox(height: 12),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
+    return Stack(
+      children: [
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: color.withValues(alpha: 0.3), width: 2),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.1),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: onTap,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 48, color: color),
+                    const SizedBox(height: 12),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-      ),
+        if (badge > 0)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.all(5),
+              decoration: const BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '$badge',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

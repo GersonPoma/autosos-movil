@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:auto_sos/models/emergencias/emergencia_offline.dart';
 import 'package:auto_sos/services/emergencias/incidente_service.dart';
 import 'package:auto_sos/services/emergencias/ubicacion_service.dart';
 import 'package:auto_sos/services/emergencias/evidencia_service.dart';
+import 'package:auto_sos/services/emergencias/offline_queue_service.dart';
 import 'package:auto_sos/services/ia/procesamiento_ia_service.dart';
 import 'package:auto_sos/widgets/emergencias/index.dart';
 import 'package:auto_sos/models/emergencias/index.dart';
@@ -145,6 +149,25 @@ class _EnviarUbicacionScreenState extends State<EnviarUbicacionScreen> {
     setState(() => _enviandoEmergencia = true);
 
     try {
+      // Detectar conectividad antes de intentar enviar
+      final connectivity = await Connectivity().checkConnectivity();
+      if (connectivity.every((r) => r == ConnectivityResult.none)) {
+        await _guardarOffline();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Sin conexión. Emergencia guardada localmente. Se enviará automáticamente al recuperar internet.',
+              ),
+              backgroundColor: Colors.orange,
+              duration: Duration(seconds: 6),
+            ),
+          );
+          Navigator.pop(context);
+        }
+        return;
+      }
+
       final incidente =
           _incidenteEnviado ??
           await _incidenteService.enviarEmergenciaActual(
@@ -385,6 +408,38 @@ class _EnviarUbicacionScreenState extends State<EnviarUbicacionScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _guardarOffline() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final offlineDir = Directory('${dir.path}/offline_evidence');
+    await offlineDir.create(recursive: true);
+
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final fotosPaths = <String>[];
+
+    for (var i = 0; i < _fotos.length; i++) {
+      final ext = _fotos[i].path.split('.').last;
+      final destino = '${offlineDir.path}/${ts}_foto_$i.$ext';
+      await _fotos[i].copy(destino);
+      fotosPaths.add(destino);
+    }
+
+    final audioExt = _audio!.path.split('.').last;
+    final audioPath = '${offlineDir.path}/${ts}_audio.$audioExt';
+    await _audio!.copy(audioPath);
+
+    await OfflineQueueService().guardar(
+      EmergenciaOffline(
+        latitud: _ubicacionActual!.latitude,
+        longitud: _ubicacionActual!.longitude,
+        usuarioId: widget.usuarioId,
+        token: widget.token,
+        fotosPaths: fotosPaths,
+        audioPath: audioPath,
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+    );
   }
 
   void _mostrarDialogoConfirmacion(Incidente incidente) {

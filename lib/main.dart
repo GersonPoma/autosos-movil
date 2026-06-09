@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'firebase_options.dart';
+import 'services/emergencias/sync_service.dart';
 import 'screens/cuentas/index.dart';
 import 'screens/home_cliente_screen.dart';
 import 'screens/perfil/index.dart';
@@ -55,6 +56,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+  SyncService().inicializar();
 
   runApp(const MyApp());
 }
