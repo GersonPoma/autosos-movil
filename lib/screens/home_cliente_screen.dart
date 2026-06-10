@@ -5,6 +5,7 @@ import '../services/cuentas/storage_service.dart';
 import '../services/emergencias/incidente_service.dart';
 import '../services/emergencias/offline_queue_service.dart';
 import '../services/emergencias/sync_service.dart';
+import 'analitica/reporte_voz_screen.dart';
 import 'emergencias/cotizaciones_screen.dart';
 import 'emergencias/enviar_ubicacion_screen.dart';
 import 'emergencias/historial_incidentes_screen.dart';
@@ -146,6 +147,22 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
     );
   }
 
+  Future<void> _irAReporteVoz() async {
+    final token = await _storageService.getToken();
+    if (!mounted) return;
+    if (token == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sesión no válida')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReporteVozScreen(token: token),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -253,6 +270,12 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
                     label: 'Historial',
                     color: Colors.orange,
                     onTap: _irAHistorial,
+                  ),
+                  _buildOptionCard(
+                    icon: Icons.graphic_eq,
+                    label: 'Reporte\npor Voz',
+                    color: Colors.indigo,
+                    onTap: _irAReporteVoz,
                   ),
                 ],
               ),
