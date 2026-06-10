@@ -234,23 +234,16 @@ class _DetalleIncidenteScreenState extends State<DetalleIncidenteScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(item.nombreServicio,
+                            Text(item.servicioNombre,
                                 style: const TextStyle(fontSize: 14)),
-                            if (item.categoria != null)
-                              Text(item.categoria!,
-                                  style: TextStyle(
-                                      fontSize: 12, color: Colors.grey[600])),
-                            if (item.comentario != null)
-                              Text(item.comentario!,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey[500],
-                                      fontStyle: FontStyle.italic)),
+                            Text('Cantidad: ${item.cantidad}',
+                                style: TextStyle(
+                                    fontSize: 12, color: Colors.grey[600])),
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text('Bs ${item.precioCobrado.toStringAsFixed(2)}',
+                      Text('Bs ${item.subtotal.toStringAsFixed(2)}',
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                     ],
                   ),
