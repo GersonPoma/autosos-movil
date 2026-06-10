@@ -387,6 +387,7 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
     int badge = 0,
   }) {
     return Stack(
+      fit: StackFit.expand,
       children: [
         GestureDetector(
           onTap: onTap,
