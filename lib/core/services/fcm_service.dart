@@ -52,7 +52,10 @@ class FcmService {
     // App en foreground
     FirebaseMessaging.onMessage.listen((message) {
       _mostrarNotificacionLocal(message);
-      _navegarAOrden(message.data);
+      // Solo navega automáticamente cuando es la notificación de "taller en camino"
+      if (message.data['orden_id'] != null) {
+        _navegarAOrden(message.data);
+      }
     });
 
     // App en background, usuario toca la notificación

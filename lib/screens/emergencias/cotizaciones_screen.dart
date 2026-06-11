@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:auto_sos/models/emergencias/cotizacion_model.dart';
-import 'package:auto_sos/screens/talleres/orden_servicio_screen.dart';
 import 'package:auto_sos/services/cuentas/storage_service.dart';
 import 'package:auto_sos/services/emergencias/cotizacion_service.dart';
 import 'package:auto_sos/widgets/emergencias/cotizacion_card.dart';
@@ -21,6 +20,7 @@ class _CotizacionesScreenState extends State<CotizacionesScreen> {
   List<Cotizacion> _cotizaciones = [];
   bool _cargando = true;
   int? _procesandoId;
+  bool _ofertaAceptada = false;
 
   @override
   void initState() {
@@ -79,11 +79,7 @@ class _CotizacionesScreenState extends State<CotizacionesScreen> {
       if (token == null) return;
       await _cotizacionService.aceptar(cotizacion.id, token);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => OrdenServicioScreen(incidenteId: widget.incidenteId),
-        ),
-      );
+      setState(() => _ofertaAceptada = true);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -155,11 +151,13 @@ class _CotizacionesScreenState extends State<CotizacionesScreen> {
           ),
         ],
       ),
-      body: _cargando
-          ? const Center(child: CircularProgressIndicator())
-          : _cotizaciones.isEmpty
-              ? _construirVacio()
-              : RefreshIndicator(
+      body: _ofertaAceptada
+          ? _construirEsperando()
+          : _cargando
+              ? const Center(child: CircularProgressIndicator())
+              : _cotizaciones.isEmpty
+                  ? _construirVacio()
+                  : RefreshIndicator(
                   onRefresh: _cargar,
                   child: ListView.builder(
                     padding: const EdgeInsets.all(16),
@@ -175,6 +173,48 @@ class _CotizacionesScreenState extends State<CotizacionesScreen> {
                     },
                   ),
                 ),
+    );
+  }
+
+  Widget _construirEsperando() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 90,
+              height: 90,
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.green.shade300, width: 2),
+              ),
+              child: Icon(Icons.check_circle_outline,
+                  size: 52, color: Colors.green.shade600),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              '¡Oferta aceptada!',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'El taller está preparando tu orden.\nRecibirás una notificación cuando esté en camino hacia tu ubicación.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, color: Colors.grey[600], height: 1.5),
+            ),
+            const SizedBox(height: 32),
+            const CircularProgressIndicator(),
+            const SizedBox(height: 12),
+            Text(
+              'Esperando al taller...',
+              style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
