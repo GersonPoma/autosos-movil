@@ -24,6 +24,7 @@ class FcmService {
   );
 
   late GlobalKey<NavigatorState> _navigatorKey;
+  bool _inicializado = false;
 
   Future<void> inicializar({
     required int usuarioId,
@@ -31,6 +32,8 @@ class FcmService {
     required GlobalKey<NavigatorState> navigatorKey,
   }) async {
     _navigatorKey = navigatorKey;
+    if (_inicializado) return;
+    _inicializado = true;
 
     await _configurarNotificacionesLocales();
 
@@ -41,8 +44,10 @@ class FcmService {
     );
 
     final fcmToken = await FirebaseMessaging.instance.getToken();
+    debugPrint('[FCM] Token obtenido: $fcmToken');
     if (fcmToken != null) {
       await _enviarTokenAlBackend(fcmToken, usuarioId, token);
+      debugPrint('[FCM] Token enviado al backend OK');
     }
 
     FirebaseMessaging.instance.onTokenRefresh.listen((nuevoToken) {
@@ -65,8 +70,9 @@ class FcmService {
 
     // App cerrada, usuario toca la notificación
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+    debugPrint('[FCM] getInitialMessage: ${initialMessage?.data}');
     if (initialMessage != null) {
-      Future.delayed(const Duration(milliseconds: 500), () {
+      Future.delayed(const Duration(milliseconds: 1000), () {
         _navegarAOrden(initialMessage.data);
       });
     }
@@ -135,8 +141,12 @@ class FcmService {
   }
 
   Future<void> _navegarAOrden(Map<String, dynamic> data) async {
+    debugPrint('[FCM] _navegarAOrden data: $data');
     final incidenteIdStr = data['incidente_id'];
-    if (incidenteIdStr == null) return;
+    if (incidenteIdStr == null) {
+      debugPrint('[FCM] incidente_id ausente, cancelando navegación');
+      return;
+    }
 
     final incidenteId = int.tryParse(incidenteIdStr.toString());
     if (incidenteId == null) return;

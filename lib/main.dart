@@ -13,6 +13,9 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Si el mensaje tiene campo notification, el SDK de FCM ya muestra el banner automáticamente
+  if (message.notification != null) return;
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   const channel = AndroidNotificationChannel(

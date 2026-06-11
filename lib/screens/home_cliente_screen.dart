@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../../main.dart' show navigatorKey;
+import '../core/services/fcm_service.dart';
 import '../services/cuentas/storage_service.dart';
 import '../services/emergencias/incidente_service.dart';
 import '../services/emergencias/offline_queue_service.dart';
@@ -29,6 +31,7 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
     super.initState();
     _loadUserData();
     _cargarPendientes();
+    _inicializarFcm();
     _syncSub = SyncService().pendientesSincronizados.listen((enviados) {
       _cargarPendientes();
       if (mounted) {
@@ -56,6 +59,17 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
   Future<void> _cargarPendientes() async {
     final count = await OfflineQueueService().contarPendientes();
     if (mounted) setState(() => _pendientesOffline = count);
+  }
+
+  Future<void> _inicializarFcm() async {
+    final token = await _storageService.getToken();
+    final usuarioId = await _storageService.getIdUsuario();
+    if (token == null || usuarioId == null) return;
+    await FcmService().inicializar(
+      usuarioId: usuarioId,
+      token: token,
+      navigatorKey: navigatorKey,
+    );
   }
 
   Future<void> _loadUserData() async {
