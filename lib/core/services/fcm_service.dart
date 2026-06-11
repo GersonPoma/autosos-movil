@@ -57,8 +57,8 @@ class FcmService {
     // App en foreground
     FirebaseMessaging.onMessage.listen((message) {
       _mostrarNotificacionLocal(message);
-      // Solo navega automáticamente cuando es la notificación de "taller en camino"
-      if (message.data['orden_id'] != null) {
+      // Navega si es "taller en camino" (orden_id) o cotización (cotizacion_id)
+      if (message.data['orden_id'] != null || message.data['cotizacion_id'] != null) {
         _navegarAOrden(message.data);
       }
     });
@@ -142,18 +142,27 @@ class FcmService {
 
   Future<void> _navegarAOrden(Map<String, dynamic> data) async {
     debugPrint('[FCM] _navegarAOrden data: $data');
-    final incidenteIdStr = data['incidente_id'];
+
+    final esCotizacion = data['cotizacion_id'] != null || data['tipo'] == 'cotizacion';
+
+    // Obtener incidente_id — si no viene en la notificación, usar el guardado en prefs
+    String? incidenteIdStr = data['incidente_id']?.toString();
+    if (incidenteIdStr == null && esCotizacion) {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getInt('ultima_emergencia_id');
+      if (stored != null) incidenteIdStr = stored.toString();
+      debugPrint('[FCM] incidente_id desde prefs: $incidenteIdStr');
+    }
+
     if (incidenteIdStr == null) {
       debugPrint('[FCM] incidente_id ausente, cancelando navegación');
       return;
     }
 
-    final incidenteId = int.tryParse(incidenteIdStr.toString());
+    final incidenteId = int.tryParse(incidenteIdStr);
     if (incidenteId == null) return;
 
-    final tipo = data['tipo'] as String?;
-
-    if (tipo == 'cotizacion' || data['cotizacion_id'] != null) {
+    if (esCotizacion) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('ultima_emergencia_id', incidenteId);
 

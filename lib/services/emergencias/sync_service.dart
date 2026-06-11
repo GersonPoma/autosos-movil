@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:auto_sos/models/emergencias/emergencia_offline.dart';
 import 'package:auto_sos/services/emergencias/incidente_service.dart';
 import 'package:auto_sos/services/emergencias/evidencia_service.dart';
@@ -27,7 +28,7 @@ class SyncService {
 
   void inicializar() {
     // Intenta sincronizar al arranque (pueden quedar pendientes de sesiones anteriores)
-    Future.delayed(const Duration(seconds: 3), sincronizarPendientes);
+    Future.delayed(const Duration(seconds: 1), sincronizarPendientes);
 
     _sub = Connectivity().onConnectivityChanged.listen((results) {
       if (results.any((r) => r != ConnectivityResult.none)) {
@@ -67,31 +68,39 @@ class SyncService {
         await _queue.actualizarIncidenteId(em.id!, incidenteId);
       }
 
-      // Paso 2: subir evidencias
-      final urlsFotos = <String>[];
-      for (final path in em.fotosPaths) {
-        final file = File(path);
-        if (!await file.exists()) continue;
-        final ev = await _evidenciaService.subirYRegistrar(
-          archivo: file,
-          tipo: 'Foto',
-          incidenteId: incidenteId,
-          token: em.token,
-        );
-        if (ev.url != null) urlsFotos.add(ev.url!);
-      }
-
-      String? urlAudio;
+      // Paso 2: subir fotos en paralelo + audio simultáneamente
       final audioFile = File(em.audioPath);
-      if (await audioFile.exists()) {
-        final ev = await _evidenciaService.subirYRegistrar(
-          archivo: audioFile,
-          tipo: 'Audio',
-          incidenteId: incidenteId,
-          token: em.token,
-        );
-        urlAudio = ev.url;
-      }
+
+      final resultados = await Future.wait([
+        // Fotos en paralelo
+        Future.wait(
+          em.fotosPaths.map((path) async {
+            final file = File(path);
+            if (!await file.exists()) return null;
+            final ev = await _evidenciaService.subirYRegistrar(
+              archivo: file,
+              tipo: 'Foto',
+              incidenteId: incidenteId,
+              token: em.token,
+            );
+            return ev.url;
+          }),
+        ),
+        // Audio al mismo tiempo
+        Future(() async {
+          if (!await audioFile.exists()) return [null];
+          final ev = await _evidenciaService.subirYRegistrar(
+            archivo: audioFile,
+            tipo: 'Audio',
+            incidenteId: incidenteId,
+            token: em.token,
+          );
+          return [ev.url];
+        }),
+      ]);
+
+      final urlsFotos = (resultados[0] as List).whereType<String>().toList();
+      final urlAudio = (resultados[1] as List).firstOrNull as String?;
 
       // Paso 3: procesamiento IA (best-effort, no bloquea el registro)
       if (urlsFotos.isNotEmpty && urlAudio != null) {
@@ -109,6 +118,11 @@ class SyncService {
 
       await _queue.marcarSincronizada(em.id!);
       _limpiarArchivos(em);
+
+      // Guardar incidenteId para que "Ofertas de Talleres" funcione sin esperar notificación
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('ultima_emergencia_id', incidenteId);
+
       return true;
     } catch (e) {
       debugPrint('[Sync] Error sincronizando emergencia ${em.id}: $e');

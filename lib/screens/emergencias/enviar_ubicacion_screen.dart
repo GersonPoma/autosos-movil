@@ -201,6 +201,10 @@ class _EnviarUbicacionScreenState extends State<EnviarUbicacionScreen> {
         throw Exception('No se pudo obtener el ID del incidente');
       }
 
+      // Guardar para que la notificación de cotización pueda navegar correctamente
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('ultima_emergencia_id', incidente.id!);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
