@@ -40,6 +40,7 @@ class _EnviarUbicacionScreenState extends State<EnviarUbicacionScreen> {
   bool _tienePermiso = false;
   bool _servicioHabilitado = true;
   bool _modoActualizacion = false;
+  bool _recalculando = false;
   String? _mensajeUltimoErrorIa;
 
   Incidente? _incidenteEnviado;
@@ -97,6 +98,21 @@ class _EnviarUbicacionScreenState extends State<EnviarUbicacionScreen> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> _recalcularUbicacion() async {
+    setState(() => _recalculando = true);
+    await _cargarUbicacion();
+    if (mounted) {
+      setState(() => _recalculando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ubicación actualizada'),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
     }
   }
 
@@ -549,9 +565,46 @@ class _EnviarUbicacionScreenState extends State<EnviarUbicacionScreen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.grey[300]!),
                         ),
-                        child: MapaWidget(
-                          latitud: _ubicacionActual?.latitude,
-                          longitud: _ubicacionActual?.longitude,
+                        child: Stack(
+                          children: [
+                            MapaWidget(
+                              latitud: _ubicacionActual?.latitude,
+                              longitud: _ubicacionActual?.longitude,
+                            ),
+                            Positioned(
+                              top: 10,
+                              left: 10,
+                              child: Material(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                elevation: 3,
+                                child: InkWell(
+                                  onTap: _recalculando ? null : _recalcularUbicacion,
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _recalculando
+                                            ? const SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child: CircularProgressIndicator(strokeWidth: 2),
+                                              )
+                                            : const Icon(Icons.my_location, size: 16, color: Colors.blue),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'Recalcular',
+                                          style: TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       )
                     else
