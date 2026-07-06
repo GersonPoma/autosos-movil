@@ -144,26 +144,26 @@ class TallerResumen {
 
 class DetalleOrdenItem {
   final int id;
-  final String nombreServicio;
-  final String? categoria;
-  final double precioCobrado;
-  final String? comentario;
+  final String servicioNombre;
+  final int cantidad;
+  final double precioUnitario;
+  final double subtotal;
 
   DetalleOrdenItem({
     required this.id,
-    required this.nombreServicio,
-    this.categoria,
-    required this.precioCobrado,
-    this.comentario,
+    required this.servicioNombre,
+    required this.cantidad,
+    required this.precioUnitario,
+    required this.subtotal,
   });
 
   factory DetalleOrdenItem.fromJson(Map<String, dynamic> json) {
     return DetalleOrdenItem(
       id: json['id'] as int,
-      nombreServicio: json['nombre_servicio'] as String? ?? 'Desconocido',
-      categoria: json['categoria'] as String?,
-      precioCobrado: (json['precio_cobrado'] as num).toDouble(),
-      comentario: json['comentario'] as String?,
+      servicioNombre: json['servicio_nombre'] as String? ?? 'Desconocido',
+      cantidad: (json['cantidad'] as num?)?.toInt() ?? 1,
+      precioUnitario: (json['precio_unitario'] as num).toDouble(),
+      subtotal: (json['subtotal'] as num).toDouble(),
     );
   }
 }

@@ -24,6 +24,7 @@ class FcmService {
   );
 
   late GlobalKey<NavigatorState> _navigatorKey;
+  bool _inicializado = false;
 
   Future<void> inicializar({
     required int usuarioId,
@@ -31,6 +32,8 @@ class FcmService {
     required GlobalKey<NavigatorState> navigatorKey,
   }) async {
     _navigatorKey = navigatorKey;
+    if (_inicializado) return;
+    _inicializado = true;
 
     await _configurarNotificacionesLocales();
 
@@ -41,8 +44,10 @@ class FcmService {
     );
 
     final fcmToken = await FirebaseMessaging.instance.getToken();
+    debugPrint('[FCM] Token obtenido: $fcmToken');
     if (fcmToken != null) {
       await _enviarTokenAlBackend(fcmToken, usuarioId, token);
+      debugPrint('[FCM] Token enviado al backend OK');
     }
 
     FirebaseMessaging.instance.onTokenRefresh.listen((nuevoToken) {
@@ -52,7 +57,10 @@ class FcmService {
     // App en foreground
     FirebaseMessaging.onMessage.listen((message) {
       _mostrarNotificacionLocal(message);
-      _navegarAOrden(message.data);
+      // Navega si es "taller en camino" (orden_id) o cotización (cotizacion_id)
+      if (message.data['orden_id'] != null || message.data['cotizacion_id'] != null) {
+        _navegarAOrden(message.data);
+      }
     });
 
     // App en background, usuario toca la notificación
@@ -62,8 +70,9 @@ class FcmService {
 
     // App cerrada, usuario toca la notificación
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+    debugPrint('[FCM] getInitialMessage: ${initialMessage?.data}');
     if (initialMessage != null) {
-      Future.delayed(const Duration(milliseconds: 500), () {
+      Future.delayed(const Duration(milliseconds: 1000), () {
         _navegarAOrden(initialMessage.data);
       });
     }
@@ -132,15 +141,28 @@ class FcmService {
   }
 
   Future<void> _navegarAOrden(Map<String, dynamic> data) async {
-    final incidenteIdStr = data['incidente_id'];
-    if (incidenteIdStr == null) return;
+    debugPrint('[FCM] _navegarAOrden data: $data');
 
-    final incidenteId = int.tryParse(incidenteIdStr.toString());
+    final esCotizacion = data['cotizacion_id'] != null || data['tipo'] == 'cotizacion';
+
+    // Obtener incidente_id — si no viene en la notificación, usar el guardado en prefs
+    String? incidenteIdStr = data['incidente_id']?.toString();
+    if (incidenteIdStr == null && esCotizacion) {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getInt('ultima_emergencia_id');
+      if (stored != null) incidenteIdStr = stored.toString();
+      debugPrint('[FCM] incidente_id desde prefs: $incidenteIdStr');
+    }
+
+    if (incidenteIdStr == null) {
+      debugPrint('[FCM] incidente_id ausente, cancelando navegación');
+      return;
+    }
+
+    final incidenteId = int.tryParse(incidenteIdStr);
     if (incidenteId == null) return;
 
-    final tipo = data['tipo'] as String?;
-
-    if (tipo == 'cotizacion') {
+    if (esCotizacion) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('ultima_emergencia_id', incidenteId);
 

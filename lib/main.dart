@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'firebase_options.dart';
+import 'services/emergencias/sync_service.dart';
 import 'screens/cuentas/index.dart';
 import 'screens/home_cliente_screen.dart';
 import 'screens/perfil/index.dart';
@@ -12,6 +13,9 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Si el mensaje tiene campo notification, el SDK de FCM ya muestra el banner automáticamente
+  if (message.notification != null) return;
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   const channel = AndroidNotificationChannel(
@@ -21,6 +25,12 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   );
 
   final plugin = FlutterLocalNotificationsPlugin();
+
+  await plugin.initialize(
+    const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    ),
+  );
 
   await plugin
       .resolvePlatformSpecificImplementation<
@@ -49,12 +59,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  await FlutterLocalNotificationsPlugin().initialize(
-    const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-    ),
-  );
+  SyncService().inicializar();
 
   runApp(const MyApp());
 }

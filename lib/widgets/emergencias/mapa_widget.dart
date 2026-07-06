@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
@@ -30,6 +32,19 @@ class _MapaWidgetState extends State<MapaWidget> {
   void initState() {
     super.initState();
     _cargarUbicacion();
+  }
+
+  @override
+  void didUpdateWidget(MapaWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.latitud != widget.latitud || oldWidget.longitud != widget.longitud) {
+      if (widget.latitud != null && widget.longitud != null) {
+        final nueva = LatLng(widget.latitud!, widget.longitud!);
+        _ubicacionActual = nueva;
+        _agregarMarcador(nueva);
+        _moverMapaAUbicacion(nueva);
+      }
+    }
   }
 
   Future<void> _cargarUbicacion() async {
@@ -132,6 +147,7 @@ class _MapaWidgetState extends State<MapaWidget> {
       child: GoogleMap(
         onMapCreated: (controller) {
           _mapController = controller;
+          _moverMapaAUbicacion(_ubicacionActual!);
         },
         initialCameraPosition: CameraPosition(
           target: _ubicacionActual!,
@@ -140,9 +156,14 @@ class _MapaWidgetState extends State<MapaWidget> {
         markers: _markers,
         onTap: _onMapTap,
         myLocationEnabled: true,
-        myLocationButtonEnabled: true,
+        myLocationButtonEnabled: false,
         zoomControlsEnabled: true,
         compassEnabled: true,
+        gestureRecognizers: {
+          Factory<OneSequenceGestureRecognizer>(
+            () => EagerGestureRecognizer(),
+          ),
+        },
       ),
     );
   }

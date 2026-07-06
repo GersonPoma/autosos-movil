@@ -8,8 +8,7 @@ class CloudinaryConfig {
 /// Configuración centralizada de la aplicación
 class ApiConfig {
   // Base URL del API
-  static const String baseUrl =
-      'https://backend-emergencia-vehiculares.onrender.com';
+  static const String baseUrl = 'https://autosos-api.ddns.net';
 
   // Para emulador Android, cambiar a:
   // static const String baseUrl = 'http://10.0.2.2:8000';
